@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 import { DEMAND_ORIGIN_OPTIONS } from '@/types';
 import type { DemandOrigin, ExtraPointRequestKind } from '@/types';
+import { logAudit } from '@/lib/audit';
 
 interface Props {
   technicianId: string;
@@ -60,6 +61,19 @@ export default function ExtraPointRequestForm({ technicianId, technicianName }: 
       return;
     }
     submitExtraPointRequest({
+      technicianId,
+      technicianName,
+      summary: form.summary.trim(),
+      clientName: form.clientName.trim(),
+      clientPhone: form.clientPhone.trim(),
+      serviceDate: form.serviceDate,
+      protocol: form.protocol.trim(),
+      originDepartment: form.originDepartment,
+      originRequester: form.originRequester.trim(),
+      points: kind === 'atendimento_transferido' ? 1 : 0,
+      kind,
+    });
+    void logAudit('extra_point_requested', {
       technicianId,
       technicianName,
       summary: form.summary.trim(),

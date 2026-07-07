@@ -18,6 +18,7 @@ import RecurrencesPage from "@/pages/RecurrencesPage";
 import PecasPage from "@/pages/PecasPage";
 import MyAccountPage from "@/pages/MyAccountPage";
 import PrioritariosPage from "@/pages/PrioritariosPage";
+import AuditPage from "@/pages/AuditPage";
 import RequireRole from "@/components/RequireRole";
 import NotFound from "./pages/NotFound";
 
@@ -52,6 +53,7 @@ const App = () => (
               {/* Importação/exclusão de dados continua restrita a admin */}
               <Route element={<RequireRole roles={['admin']} />}>
                 <Route path="/dados" element={<DataPage />} />
+                <Route path="/auditoria" element={<AuditPage />} />
               </Route>
               <Route path="/perfil" element={<TechnicianProfilePage />} />
               <Route element={<RequireRole roles={['admin', 'gerente', 'rh']} />}>

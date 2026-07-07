@@ -113,6 +113,11 @@ function current_user(): array {
     if (!$u) json_error('Usuário inválido', 401);
     return $u;
 }
+
+function audit_is_master(?array $u): bool {
+    $email = strtolower(trim((string)($u['email'] ?? '')));
+    return $email === 'admin@conectadesk.com';
+}
 function require_role(array $roles): array {
     $u = current_user();
     if (!in_array($u['role'], $roles, true)) json_error('Sem permissão', 403);

@@ -22,6 +22,7 @@ import { useData } from '@/contexts/DataContext';
 import { DEMAND_ORIGIN_OPTIONS } from '@/types';
 import type { DemandOrigin, ExtraPointRequest, PriorityTicket, PriorityTicketStatus } from '@/types';
 import TechAvatar from '@/components/TechAvatar';
+import { logAudit } from '@/lib/audit';
 
 type CanonicalStatus = Extract<
   PriorityTicketStatus,
@@ -303,6 +304,17 @@ export default function PrioritariosPage() {
       createdBy: user?.name || user?.email || 'Gestor',
     });
 
+    void logAudit('priority_ticket_created', {
+      technicianId: tech.id,
+      technicianName: tech.name,
+      clientName: form.clientName.trim(),
+      clientPhone: form.clientPhone.trim(),
+      description: form.description.trim(),
+      originDepartment: form.originDepartment,
+      originRequester: form.originRequester.trim(),
+      rotationLastAssigned: rotation.lastAssigned?.name || '',
+      rotationNextAtCreation: rotation.nextTechnician?.name || '',
+    }, { user });
     toast.success('Atendimento prioritario atribuido.');
     setForm({ technicianId: tech.id, clientName: '', clientPhone: '', description: '', originDepartment: '', originRequester: '' });
     setCreating(false);
@@ -314,6 +326,11 @@ export default function PrioritariosPage() {
       return;
     }
     await skipPriorityRotationTurn(rotation.nextTechnician.id);
+    void logAudit('priority_rotation_skipped', {
+      technicianId: rotation.nextTechnician.id,
+      technicianName: rotation.nextTechnician.name,
+      previousLastAssigned: rotation.lastAssigned?.name || '',
+    }, { user });
     toast.success(`${rotation.nextTechnician.name} foi pulado e voltou para o fim da fila.`);
   };
 
@@ -356,6 +373,26 @@ export default function PrioritariosPage() {
       status: editDraft.status,
       rescheduledDate: editDraft.status === 'reagendado' ? editDraft.rescheduledDate : undefined,
     });
+    void logAudit('priority_ticket_edited', {
+      ticketId: ticket.id,
+      previous: {
+        technicianId: ticket.technicianId,
+        technicianName: ticket.technicianName,
+        clientName: ticket.clientName,
+        status: ticket.status,
+      },
+      next: {
+        technicianId: tech.id,
+        technicianName: tech.name,
+        clientName: editDraft.clientName.trim(),
+        clientPhone: editDraft.clientPhone.trim(),
+        description: editDraft.description.trim(),
+        originDepartment: editDraft.originDepartment || undefined,
+        originRequester: editDraft.originRequester.trim(),
+        status: editDraft.status,
+        rescheduledDate: editDraft.status === 'reagendado' ? editDraft.rescheduledDate : undefined,
+      },
+    }, { user });
     toast.success('Prioritario atualizado.');
     cancelEdit();
   };
@@ -364,6 +401,15 @@ export default function PrioritariosPage() {
     const ok = window.confirm(`Excluir o prioritario de ${ticket.clientName}? Essa acao remove o item da lista, mas nao desfaz pontuacao ja aprovada.`);
     if (!ok) return;
     await removePriorityTicket(ticket.id);
+    void logAudit('priority_ticket_deleted', {
+      ticketId: ticket.id,
+      technicianId: ticket.technicianId,
+      technicianName: ticket.technicianName,
+      clientName: ticket.clientName,
+      clientPhone: ticket.clientPhone,
+      status: ticket.status,
+      protocol: ticket.protocol,
+    }, { user });
     toast.success('Prioritario excluido.');
   };
 
@@ -399,6 +445,16 @@ export default function PrioritariosPage() {
       technicianComment: draft.technicianComment.trim(),
       rescheduledDate: draft.status === 'reagendado' ? draft.rescheduledDate : undefined,
     });
+    void logAudit('priority_ticket_status_changed', {
+      ticketId: ticket.id,
+      technicianId: ticket.technicianId,
+      technicianName: ticket.technicianName,
+      clientName: ticket.clientName,
+      previousStatus: ticket.status,
+      nextStatus: draft.status,
+      technicianComment: draft.technicianComment.trim(),
+      rescheduledDate: draft.status === 'reagendado' ? draft.rescheduledDate : undefined,
+    }, { user });
     toast.success('Andamento atualizado.');
   };
 
@@ -431,6 +487,17 @@ export default function PrioritariosPage() {
       serviceDate: draft.serviceDate,
       status: draft.status,
     });
+    void logAudit('priority_ticket_completed', {
+      ticketId: ticket.id,
+      technicianId: ticket.technicianId,
+      technicianName: ticket.technicianName,
+      clientName: ticket.clientName,
+      clientPhone: ticket.clientPhone,
+      protocol: draft.protocol.trim(),
+      technicianComment: draft.technicianComment.trim(),
+      serviceDate: draft.serviceDate,
+      status: draft.status,
+    }, { user });
     toast.success('Atendimento concluido. Agora fica aguardando pontuacao do admin.');
   };
 
@@ -443,12 +510,49 @@ export default function PrioritariosPage() {
     }
     const reviewer = user?.name || user?.email || 'Admin';
     approveExtraPointRequest(request.id, reviewer, draft.note.trim() || undefined, points);
+    void logAudit('priority_extra_approved', {
+      requestId: request.id,
+      priorityTicketId: request.priorityTicketId,
+      technicianId: request.technicianId,
+      technicianName: request.technicianName,
+      clientName: request.clientName,
+      clientPhone: request.clientPhone,
+      protocol: request.protocol,
+      points,
+      note: draft.note.trim() || undefined,
+    }, { user });
     toast.success(`Prioritario pontuado: +${points} pts.`);
     setScoreDraft(prev => {
       const next = { ...prev };
       delete next[request.id];
       return next;
     });
+  };
+
+  const handleStartTicket = async (ticket: PriorityTicket) => {
+    await startPriorityTicket(ticket.id);
+    void logAudit('priority_ticket_started', {
+      ticketId: ticket.id,
+      technicianId: ticket.technicianId,
+      technicianName: ticket.technicianName,
+      clientName: ticket.clientName,
+      clientPhone: ticket.clientPhone,
+      previousStatus: ticket.status,
+    }, { user });
+    toast.success('Atendimento iniciado.');
+  };
+
+  const handleReviewerStatusChange = async (ticket: PriorityTicket, status: CanonicalStatus) => {
+    await updatePriorityTicket(ticket.id, { status });
+    void logAudit('priority_ticket_status_changed', {
+      ticketId: ticket.id,
+      technicianId: ticket.technicianId,
+      technicianName: ticket.technicianName,
+      clientName: ticket.clientName,
+      previousStatus: ticket.status,
+      nextStatus: status,
+      changedByReviewer: true,
+    }, { user });
   };
 
   const clearFilters = () => {
@@ -871,7 +975,7 @@ export default function PrioritariosPage() {
                                   {isReviewer ? (
                                     <select
                                       value={normalized}
-                                      onChange={e => updatePriorityTicket(ticket.id, { status: e.target.value as CanonicalStatus })}
+                                      onChange={e => { void handleReviewerStatusChange(ticket, e.target.value as CanonicalStatus); }}
                                       className="mt-1 w-full rounded border border-input bg-background px-2 py-1.5 text-sm text-foreground"
                                     >
                                       {statusOrder.map(status => <option key={status} value={status}>{statusLabels[status]}</option>)}
@@ -965,7 +1069,7 @@ export default function PrioritariosPage() {
                                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                                       <p className="text-xs font-semibold text-card-foreground">Andamento do atendimento</p>
                                       {normalized === 'nao_iniciado' && (
-                                        <button onClick={() => startPriorityTicket(ticket.id)}
+                                        <button onClick={() => handleStartTicket(ticket)}
                                           className="inline-flex items-center gap-2 rounded bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground">
                                           <PlayCircle className="h-4 w-4" /> Iniciar
                                         </button>
@@ -1042,7 +1146,7 @@ export default function PrioritariosPage() {
                               {isReviewer && (
                                 <div className="mt-3 flex flex-wrap justify-end gap-2">
                                   {ticket.status !== 'cancelado' && !isClosedStatus(ticket.status) && (
-                                    <button onClick={() => updatePriorityTicket(ticket.id, { status: 'cancelado' })}
+                                    <button onClick={() => { void handleReviewerStatusChange(ticket, 'cancelado'); }}
                                       className="inline-flex items-center gap-1 rounded bg-destructive/10 px-2.5 py-1 text-xs font-medium text-destructive">
                                       <XCircle className="h-3.5 w-3.5" /> Cancelar
                                     </button>

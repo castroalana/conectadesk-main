@@ -1,13 +1,23 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useData } from '@/contexts/DataContext';
-import { LayoutDashboard, Users, Trophy, MessageSquare, Database, BookOpen, User, Sun, Moon, LogOut, Palette, TrendingUp, AlertTriangle, Package, UserCog, BellRing } from 'lucide-react';
+import { LayoutDashboard, Users, Trophy, MessageSquare, Database, BookOpen, User, Sun, Moon, LogOut, Palette, TrendingUp, AlertTriangle, Package, UserCog, BellRing, ShieldCheck, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useState } from 'react';
 import actuarLogo from '@/assets/actuar-logo.jpg';
 import TechAvatar from '@/components/TechAvatar';
+import { isMasterUser } from '@/lib/audit';
+import type { UserRole } from '@/types';
 
-const navItems = [
+type NavItem = {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  roles: readonly UserRole[];
+  masterOnly?: boolean;
+};
+
+const navItems: NavItem[] = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['admin', 'gerente', 'rh', 'tecnico'] as const },
   { to: '/tecnicos', label: 'Técnicos', icon: Users, roles: ['admin', 'gerente', 'rh'] as const },
   { to: '/ranking', label: 'Ranking', icon: Trophy, roles: ['admin', 'gerente', 'rh', 'tecnico'] as const },
@@ -16,6 +26,7 @@ const navItems = [
   { to: '/feedbacks', label: 'Feedbacks', icon: MessageSquare, roles: ['admin', 'gerente', 'rh', 'tecnico'] as const },
   { to: '/prioritarios', label: 'Prioritários', icon: BellRing, roles: ['admin', 'gerente', 'rh', 'tecnico'] as const },
   { to: '/dados', label: 'Dados', icon: Database, roles: ['admin'] as const },
+  { to: '/auditoria', label: 'Auditoria', icon: ShieldCheck, roles: ['admin'] as const, masterOnly: true },
   { to: '/regras', label: 'Regras', icon: BookOpen, roles: ['admin', 'gerente', 'rh', 'tecnico'] as const },
   { to: '/perfil', label: 'Meu Perfil', icon: User, roles: ['tecnico'] as const },
   { to: '/conta', label: 'Minha Conta', icon: UserCog, roles: ['admin', 'gerente', 'rh'] as const },
@@ -53,7 +64,7 @@ export default function AppSidebar() {
 
       <nav className="flex-1 space-y-1 px-3 py-4 overflow-y-auto">
         {navItems
-          .filter(item => hasRole([...item.roles]))
+          .filter(item => hasRole([...item.roles]) && (!item.masterOnly || isMasterUser(user)))
           .map(item => {
             const active = location.pathname === item.to;
             // Badge: gestor vê pendentes em "Dados"; técnico vê pendentes em "Meu Perfil"

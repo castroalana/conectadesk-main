@@ -10,6 +10,7 @@ import ExtraPointRequestsPanel from '@/components/ExtraPointRequestsPanel';
 import ExtraPointsMonthlyHistory from '@/components/ExtraPointsMonthlyHistory';
 import TechAvatar from '@/components/TechAvatar';
 import MonthPicker from '@/components/MonthPicker';
+import { fileToAuditFile, logAudit } from '@/lib/audit';
 
 export default function DataPage() {
   const {
@@ -31,6 +32,15 @@ export default function DataPage() {
 
   const setStatus = (key: string, msg: string, type: 'success' | 'error' | 'loading') => {
     setUploadStatus(prev => ({ ...prev, [key]: { msg, type } }));
+  };
+
+  const logDataClear = (dataType: string, pontIndex?: number) => {
+    void logAudit('data_clear', {
+      dataType,
+      pontIndex,
+      month: selectedMonth,
+      week: selectedWeek,
+    });
   };
 
   // Normaliza o NOME da coluna. Aplica fixMojibake antes para que headers vindos com
@@ -364,6 +374,26 @@ export default function DataPage() {
 
         importChatForWeek(selectedMonth, selectedWeek, chatImport, tickets);
         setUploadedFile(selectedMonth, selectedWeek, 'chat', file.name);
+        void fileToAuditFile(file).then(filePayload => logAudit('data_upload', {
+          dataType: 'chat',
+          month: selectedMonth,
+          week: selectedWeek,
+          file: filePayload,
+          techniciansCount: Object.keys(chatImport).length,
+          ticketsCount: tickets.length,
+          duplicatesSkipped,
+          columns: { techCol, motivoCol, notaCol, clienteCol, contatoCol, protocoloCol, dataAberturaCol, dataFechamentoCol, departamentoCol },
+          totalsByTechnician: Object.entries(chatImport).map(([name, data]) => ({
+            name,
+            totalChamados: data.totalChamados,
+            resolvidos: data.resolvidos,
+            naoResolvidos: data.naoResolvidos,
+            semRetorno: data.semRetorno,
+            agendados: data.agendados,
+            nps: data.nps,
+            notaCliente: data.notaCliente,
+          })),
+        }));
         const count = Object.keys(chatImport).length;
         const ticketInfo = tickets.length > 0 ? ` · ${tickets.length} tickets capturados` : ' (sem dados de cliente — recorrência indisponível)';
         setStatus('chat', `✅ ${count} técnicos importados${ticketInfo}`, 'success');
@@ -506,6 +536,18 @@ export default function DataPage() {
           importEnvioForWeek(selectedMonth, selectedWeek, pontIndex, techPoints, pontIndex === 1 ? tickets : undefined);
         }
         setUploadedFile(selectedMonth, selectedWeek, `${type}_${pontIndex}`, file.name);
+        void fileToAuditFile(file).then(filePayload => logAudit('data_upload', {
+          dataType: type,
+          pontIndex,
+          month: selectedMonth,
+          week: selectedWeek,
+          file: filePayload,
+          techniciansCount: Object.keys(techPoints).length,
+          ticketsCount: pontIndex === 1 ? tickets.length : 0,
+          totalPoints: Object.values(techPoints).reduce((sum, value) => sum + value, 0),
+          columns: { techCol, pontCol, statusCol, protocolCol, reasonCol, partTypeCol, warrantyCol, clientCol, dateOpenedCol, dateClosedCol },
+          pointsByTechnician: techPoints,
+        }));
 
         const count = Object.keys(techPoints).length;
         const ticketInfo = pontIndex === 1 && tickets.length > 0 ? ` · ${tickets.length} chamados capturados` : '';
@@ -520,8 +562,31 @@ export default function DataPage() {
   const handleAddExtra = (e: React.FormEvent) => {
     e.preventDefault();
     if (!extraForm.technicianId || !extraForm.description || extraForm.points <= 0) return;
+    const tech = technicians.find(t => t.id === extraForm.technicianId);
     addExtra(extraForm.technicianId, selectedMonth, selectedWeek, extraForm.description, extraForm.points);
+    void logAudit('manual_extra_added', {
+      technicianId: extraForm.technicianId,
+      technicianName: tech?.name || '',
+      month: selectedMonth,
+      week: selectedWeek,
+      description: extraForm.description,
+      points: extraForm.points,
+    });
     setExtraForm({ technicianId: '', description: '', points: 0 });
+  };
+
+  const handleRemoveExtra = (techId: string, techName: string, ex: { id: string; description: string; points: number; createdAt?: string }) => {
+    removeExtra(techId, selectedMonth, selectedWeek, ex.id);
+    void logAudit('manual_extra_removed', {
+      technicianId: techId,
+      technicianName: techName,
+      month: selectedMonth,
+      week: selectedWeek,
+      extraId: ex.id,
+      description: ex.description,
+      points: ex.points,
+      createdAt: ex.createdAt,
+    });
   };
 
   const StatusBadge = ({ statusKey }: { statusKey: string }) => {
@@ -573,7 +638,7 @@ export default function DataPage() {
         {showClearAllConfirm ? (
           <div className="flex items-center gap-2">
             <span className="text-xs text-destructive font-medium">Apagar TODOS os dados importados?</span>
-            <button onClick={() => { clearAllData(); setShowClearAllConfirm(false); setUploadStatus({}); }}
+            <button onClick={() => { clearAllData(); void logAudit('data_clear_all', { month: selectedMonth, week: selectedWeek }); setShowClearAllConfirm(false); setUploadStatus({}); }}
               className="rounded-lg bg-destructive px-3 py-1.5 text-xs font-medium text-destructive-foreground hover:bg-destructive/90 transition-colors">
               Confirmar
             </button>
@@ -596,7 +661,7 @@ export default function DataPage() {
           <h2 className="font-display text-lg font-semibold text-card-foreground flex items-center gap-2">
             <MessageCircle className="h-5 w-5 text-primary" /> Importar Atendimentos de Chat (XLSX)
           </h2>
-          <button onClick={() => { clearWeekChat(selectedMonth, selectedWeek); clearUploadedFile(selectedMonth, selectedWeek, 'chat'); setUploadStatus(prev => { const n = {...prev}; delete n['chat']; return n; }); }}
+          <button onClick={() => { clearWeekChat(selectedMonth, selectedWeek); clearUploadedFile(selectedMonth, selectedWeek, 'chat'); logDataClear('chat'); setUploadStatus(prev => { const n = {...prev}; delete n['chat']; return n; }); }}
             className="flex items-center gap-1 rounded-lg border border-destructive/30 px-2 py-1 text-xs text-destructive hover:bg-destructive/10 transition-colors">
             <Trash2 className="h-3 w-3" /> Limpar S{selectedWeek}
           </button>
@@ -646,7 +711,7 @@ export default function DataPage() {
                   <p className="text-xs text-muted-foreground">S{selectedWeek}</p>
                   <input type="file" accept=".xlsx,.csv,.xls" className="hidden" onChange={handlePartsUpload('coleta', n)} />
                 </label>
-                <button onClick={() => { clearWeekColeta(selectedMonth, selectedWeek, n); clearUploadedFile(selectedMonth, selectedWeek, `coleta_${n}`); setUploadStatus(prev => { const ne = {...prev}; delete ne[`coleta_${n}`]; return ne; }); }}
+                <button onClick={() => { clearWeekColeta(selectedMonth, selectedWeek, n); clearUploadedFile(selectedMonth, selectedWeek, `coleta_${n}`); logDataClear('coleta', n); setUploadStatus(prev => { const ne = {...prev}; delete ne[`coleta_${n}`]; return ne; }); }}
                   className="flex items-center gap-1 text-xs text-destructive hover:text-destructive/80 transition-colors">
                   <Trash2 className="h-3 w-3" /> Limpar
                 </button>
@@ -678,7 +743,7 @@ export default function DataPage() {
                   <p className="text-xs text-muted-foreground">S{selectedWeek}</p>
                   <input type="file" accept=".xlsx,.csv,.xls" className="hidden" onChange={handlePartsUpload('envio', n)} />
                 </label>
-                <button onClick={() => { clearWeekEnvio(selectedMonth, selectedWeek, n); clearUploadedFile(selectedMonth, selectedWeek, `envio_${n}`); setUploadStatus(prev => { const ne = {...prev}; delete ne[`envio_${n}`]; return ne; }); }}
+                <button onClick={() => { clearWeekEnvio(selectedMonth, selectedWeek, n); clearUploadedFile(selectedMonth, selectedWeek, `envio_${n}`); logDataClear('envio', n); setUploadStatus(prev => { const ne = {...prev}; delete ne[`envio_${n}`]; return ne; }); }}
                   className="flex items-center gap-1 text-xs text-destructive hover:text-destructive/80 transition-colors">
                   <Trash2 className="h-3 w-3" /> Limpar
                 </button>
@@ -728,7 +793,7 @@ export default function DataPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="font-display font-bold text-accent">{ex.points} pts</span>
-                    <button onClick={() => removeExtra(tech.id, selectedMonth, selectedWeek, ex.id)} className="text-muted-foreground hover:text-destructive transition-colors">
+                    <button onClick={() => handleRemoveExtra(tech.id, tech.name, ex)} className="text-muted-foreground hover:text-destructive transition-colors">
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>

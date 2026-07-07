@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { User, UserRole } from '@/types';
 import { api, isLocal as apiIsLocal } from '@/services/api';
+import { clearAuditSession, getAuditSessionEndMetadata, logAudit, resetAuditSession } from '@/lib/audit';
 
 const ACCENT_COLORS = [
   { name: 'Azul', hue: '199 89% 48%' },
@@ -140,6 +141,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const { token, user: u } = await api.login(email, password);
         api.setToken(token);
         const next: User = { id: u.id, name: u.name, email: u.email, role: u.role, avatar: u.avatar };
+        resetAuditSession();
         setUser(next);
         persistUser(next);
         // Avisa o DataContext para recarregar o snapshot deste usuário
@@ -154,6 +156,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const staticFound = OFFLINE_USERS.find(u => u.email === email && u.password === password);
     if (staticFound) {
       const { password: _, ...userData } = staticFound;
+      resetAuditSession();
       setUser(userData);
       persistUser(userData);
       window.dispatchEvent(new Event('cd:auth-changed'));
@@ -172,6 +175,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (techEntry) {
           const [id, p] = techEntry as [string, any];
           const userData: User = { id, name: p.name, email: p.email, role: 'tecnico', avatar: p.avatar };
+          resetAuditSession();
           setUser(userData);
           persistUser(userData);
           window.dispatchEvent(new Event('cd:auth-changed'));
@@ -184,13 +188,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const logout = useCallback(() => {
+    if (user) {
+      void logAudit('session_end', getAuditSessionEndMetadata('logout'), { user });
+    }
+    clearAuditSession();
     api.clearToken();
     setUser(null);
     localStorage.removeItem('cd_user');
     localStorage.removeItem('ppst_user');
     // Avisa o DataContext para limpar o estado em memória
     window.dispatchEvent(new Event('cd:logout'));
-  }, []);
+  }, [user]);
 
   const hasRole = useCallback((roles: UserRole[]) => {
     return user ? roles.includes(user.role) : false;

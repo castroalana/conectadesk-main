@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/_bootstrap.php';
+require __DIR__ . '/_audit.php';
 require_method('POST');
 
 $in = read_json();
@@ -14,4 +15,5 @@ if (!$u || !password_verify($password, $u['password_hash'])) json_error('Credenc
 
 $token = jwt_sign(['sub' => $u['id'], 'role' => $u['role']]);
 unset($u['password_hash']);
+audit_insert($u, 'login_success', ['email' => $u['email'] ?? '', 'role' => $u['role'] ?? '']);
 json_ok(['token' => $token, 'user' => $u]);

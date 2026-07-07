@@ -10,12 +10,16 @@
  *  - Pode ser sobrescrito por VITE_API_BASE_URL se algum dia rodar em outro host.
  */
 
+import type { AuditLogEntry } from '@/types';
+
 const RAW_BASE = import.meta.env.VITE_API_BASE_URL?.trim() || '';
 // Em produção (cPanel): caminho relativo ao BASE do app → "api"
 // Em dev: vazio → AuthContext usa fallback localStorage
 const API_BASE_URL = RAW_BASE || (import.meta.env.PROD ? 'api' : '');
 
 export const isLocal = !API_BASE_URL;
+
+export const apiBaseUrl = API_BASE_URL;
 
 function tokenHeader(): Record<string, string> {
   const t = localStorage.getItem('cd_token');
@@ -114,6 +118,30 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ action, ...payload }),
     }),
+
+  auditLog: (payload: { action: string; metadata?: Record<string, any>; sessionId?: string; page?: string }) =>
+    request<{ ok: true }>('audit_log.php', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getAuditLogs: (params: {
+    limit?: number;
+    action?: string;
+    userEmail?: string;
+    from?: string;
+    to?: string;
+    q?: string;
+  } = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && String(value).trim() !== '') {
+        qs.set(key, String(value));
+      }
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{ ok: true; logs: AuditLogEntry[] }>(`audit_log.php${suffix}`);
+  },
 
   // ---- Técnicos como usuários reais ----
   upsertTechnicians: (technicians: Array<{

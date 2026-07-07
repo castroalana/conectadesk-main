@@ -8,6 +8,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 import TechAvatar from '@/components/TechAvatar';
 import { formatMonthLabel } from '@/lib/utils';
+import { logAudit } from '@/lib/audit';
 
 interface Props {
   /** Se passado, mostra apenas pedidos desse técnico. */
@@ -87,6 +88,15 @@ export default function ExtraPointRequestsPanel({ techId, title = 'Pedidos de Po
       patch.reviewedAt = new Date().toISOString();
     }
     updateExtraPointRequest(req.id, patch);
+    void logAudit('extra_point_edited', {
+      requestId: req.id,
+      technicianId: req.technicianId,
+      technicianName: req.technicianName,
+      previousStatus: req.status,
+      patch,
+      protocol: req.protocol,
+      clientName: req.clientName,
+    }, { user });
     toast.success('Pedido atualizado');
     cancelEdit();
   };
@@ -94,6 +104,15 @@ export default function ExtraPointRequestsPanel({ techId, title = 'Pedidos de Po
   const handleRemove = (req: ExtraPointRequest) => {
     if (!window.confirm(`Remover este pedido de ${req.technicianName}? Essa ação não pode ser desfeita.`)) return;
     removeExtraPointRequest(req.id);
+    void logAudit('extra_point_removed', {
+      requestId: req.id,
+      technicianId: req.technicianId,
+      technicianName: req.technicianName,
+      status: req.status,
+      points: req.points,
+      protocol: req.protocol,
+      clientName: req.clientName,
+    }, { user });
     toast('Pedido removido');
   };
 
@@ -108,9 +127,31 @@ export default function ExtraPointRequestsPanel({ techId, title = 'Pedidos de Po
         return;
       }
       approveExtraPointRequest(req.id, reviewer, note, pts);
+      void logAudit('extra_point_approved', {
+        requestId: req.id,
+        technicianId: req.technicianId,
+        technicianName: req.technicianName,
+        points: pts,
+        note,
+        protocol: req.protocol,
+        clientName: req.clientName,
+        kind: req.kind || 'ponto_extra',
+        source: req.source || 'manual',
+      }, { user });
       toast.success(`Pedido aprovado: +${pts} pts`);
     } else {
       rejectExtraPointRequest(req.id, reviewer, note);
+      void logAudit('extra_point_rejected', {
+        requestId: req.id,
+        technicianId: req.technicianId,
+        technicianName: req.technicianName,
+        points: req.points,
+        note,
+        protocol: req.protocol,
+        clientName: req.clientName,
+        kind: req.kind || 'ponto_extra',
+        source: req.source || 'manual',
+      }, { user });
       toast.error('Pedido rejeitado');
     }
     setNoteByReq(prev => { const n = { ...prev }; delete n[req.id]; return n; });

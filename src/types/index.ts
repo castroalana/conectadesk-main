@@ -12,6 +12,21 @@ export interface User {
   avatar?: string;
 }
 
+export interface AuditLogEntry {
+  id: string;
+  createdAt: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  userRole: string;
+  action: string;
+  sessionId?: string;
+  page?: string;
+  metadata: Record<string, any>;
+  ip?: string;
+  userAgent?: string;
+}
+
 export interface TechnicianChatData {
   totalChamados: number;
   resolvidos: number;
