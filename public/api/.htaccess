@@ -1,0 +1,5 @@
+# /conectadesk/api/.htaccess
+# Bloqueia acesso a arquivos sensíveis
+<FilesMatch "^(config\.php|_bootstrap\.php)$">
+  Require all denied
+</FilesMatch>
